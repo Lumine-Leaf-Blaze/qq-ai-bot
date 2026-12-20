@@ -170,19 +170,36 @@ powershell -ExecutionPolicy Bypass -File D:\AI_Projects\qq-ai-bot\install-autost
 > 注意：Ollama 跑在 WSL 里。Windows 侧访问 `http://127.0.0.1:11434` 已验证可用
 > （WSL2 自带 localhost 转发）。如果哪天连不上，检查 WSL 里的 Ollama 有没有在跑。
 
-### 人设
+### 人设 / 人设卡
+
+人设写在 **`persona/default.md`** 这个"人设卡"里，改它就行，不用碰代码：
 
 ```json
 "persona": {
   "name": "小娜",
-  "systemPrompt": "你叫小娜，是QQ群里的AI助手……",
+  "cardFile": "persona/default.md",
+  "systemPrompt": "...（人设卡不存在时的兜底）",
   "maxHistoryTurns": 12,
   "maxHistoryChars": 4000
 }
 ```
 
-改 `systemPrompt` 就能换性格/身份。`maxHistoryTurns` 是记住最近多少轮对话
-（每轮 = 用户一句 + 机器人一句）。
+- **存在性优先**：`cardFile` 指向的文件存在就用它，否则回退 `systemPrompt`
+- 人设卡里 `<!-- ... -->` 注释是写给你看的，**不会发给模型**
+- 想换个人设：复制 `persona/default.md` 成 `persona/小夜.md`，把 `cardFile` 指过去
+- 改完重启机器人生效
+
+人设卡结构建议（照 `default.md` 抄）：
+
+| 段落 | 内容 |
+|---|---|
+| 基本信息 | 名字、身份、年龄感、**不是**什么 |
+| 性格 | 几个关键词 + 一句解释 |
+| 说话风格 | 长度、口气、语气词、emoji 态度 |
+| 规则（必须遵守） | 硬约束，编号列出来 |
+| 示例对话 | 几组问答，最能定住语气 |
+
+`maxHistoryTurns` 是记住最近多少轮对话（每轮 = 用户一句 + 机器人一句）。
 
 ### 什么时候回复
 
@@ -282,7 +299,10 @@ qq-ai-bot\
 │  ├─ memory.js             会话记忆（落盘 data/history.json）
 │  ├─ trigger.js            触发规则
 │  ├─ core.js               编排：触发→组装prompt→调模型→发消息
+│  ├─ persona.js            加载人设卡
 │  └─ bridge/onebot11.js    OneBot 11 正向 WebSocket 客户端
+├─ persona/
+│  └─ default.md            ← 人设卡（改这个换性格）
 ├─ tools/
 │  ├─ selftest.mjs          只测 AI 核心
 │  └─ mock-onebot.mjs       模拟协议端，测整条链路

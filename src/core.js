@@ -1,4 +1,5 @@
 import { decide } from './trigger.js';
+import { loadPersona } from './persona.js';
 
 /** 极简信号量：限制同时进行的 LLM 请求数（本地模型并发能力有限） */
 function createLimiter(max) {
@@ -38,8 +39,12 @@ export function createCore(cfg, { llm, memory, log, send }) {
   const sessionKeyOf = (m) => (m.scene === 'group' ? `group:${m.groupId}` : `private:${m.userId}`);
   const lastReplyAt = new Map();
 
+  // 人设：优先读 persona/*.md 人设卡，回退 config.persona.systemPrompt
+  const persona = loadPersona(cfg, log);
+  log.info(`人设来源: ${persona.source} (${persona.prompt.length} 字)`);
+
   function buildMessages(key, userText, msg) {
-    const sys = cfg.persona.systemPrompt;
+    const sys = persona.prompt;
     const history = memory.get(key);
     const who =
       msg.scene === 'group'
