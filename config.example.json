@@ -55,7 +55,7 @@
     "atSender": true,
     "replyAsQuote": false,
     "typingDelayMs": 300,
-    "targetReplyChars": 20
+    "targetReplyChars": 40
   },
   "logging": {
     "level": "info",
