@@ -119,8 +119,21 @@ export function createCore(cfg, { llm, memory, log, send }) {
   function idiomHint(key, userText) {
     if (!idiomReady) return null;
 
-    const recent = [...memory.get(key).slice(-6).map((m) => m.content), userText].join('\n');
-    if (!/接龙/.test(recent)) return null;
+    const hist = memory.get(key);
+    const recent = [...hist.slice(-6).map((m) => m.content), userText].join('\n');
+
+    // 什么时候算「正在玩接龙」：
+    //   1) 这句话里明确提到 接龙 / 成语 / 四字
+    //   2) 或者：上一句机器人刚说了个成语，而这句话又很短、不像在问别的
+    //      （比如「继续」「再来一个」「你先出」「一马当先」）
+    // 否则就退出接龙模式 —— 以前只要历史里还有「接龙」两个字就一直是接龙，
+    // 问别的也会被塞成语。
+    const lastAssistant = [...hist].reverse().find((m) => m.role === 'assistant');
+    const lastHadIdiom = lastAssistant ? findIdiomsIn(lastAssistant.content).length > 0 : false;
+    const explicit = /接龙|成语|四字/.test(userText);
+    const looksLikeContinuing =
+      lastHadIdiom && userText.length <= 12 && !/[?？]|什么|怎么|为什么|吗|谁|哪/.test(userText);
+    if (!explicit && !looksLikeContinuing) return null;
 
     // 「你先出 / 你来 / 开始吧」= 新开一轮，不用接谁的字
     const starting = /你先|你出|你来|我开始|开始吧|重新/.test(userText);

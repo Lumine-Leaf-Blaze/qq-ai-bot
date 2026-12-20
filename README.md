@@ -140,8 +140,26 @@ powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1
 }
 ```
 
-`provider` 支持 `ollama`（原生接口）和 `openai`（任何 OpenAI 兼容的 `/v1/chat/completions`，
-配 `apiKey` 即可接 DeepSeek、硅基流动、通义、Kimi 等）。
+`provider` 支持 `ollama`（本地原生接口）和 `openai`（任何 OpenAI 兼容的 `/v1/chat/completions`）。
+
+**接 DeepSeek（推荐，比本地 7B 强很多）**：
+
+```json
+"llm": {
+  "provider": "openai",
+  "baseUrl": "https://api.deepseek.com",
+  "model": "deepseek-chat",
+  "apiKey": "sk-你的key",
+  "temperature": 0.8,
+  "numPredict": 80,
+  "timeoutMs": 60000
+}
+```
+
+`baseUrl` 带不带 `/v1` 都行（代码会自动处理）。同样的写法也能接硅基流动、通义、Kimi、OpenRouter 等。
+
+> 本地 Ollama 的 7B 模型在「知识准确 / 成语 / 长对话」上明显吃力
+> （会自造成语、记错事实），能用 API 就优先用 API。
 
 ### 人设 / 人设卡
 

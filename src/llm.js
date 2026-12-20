@@ -7,6 +7,18 @@ function joinUrl(base, path) {
   return base.replace(/\/+$/, '') + path;
 }
 
+/**
+ * OpenAI 兼容接口的 URL 拼接。
+ * baseUrl 带不带 /v1 都行：
+ *   https://api.deepseek.com        + /v1/chat/completions
+ *   https://api.deepseek.com/v1     + /chat/completions
+ *   两个都得到 https://api.deepseek.com/v1/chat/completions
+ */
+function openaiUrl(base, path) {
+  const b = base.replace(/\/+$/, '');
+  return /\/v1$/.test(b) ? b + path.replace(/^\/v1/, '') : b + path;
+}
+
 /** 把 NDJSON 流按行解析成对象序列 */
 async function* ndjson(res) {
   const reader = res.body.getReader();
@@ -111,7 +123,7 @@ export function createLLM(cfg, log) {
     const headers = { 'content-type': 'application/json' };
     if (apiKey) headers.authorization = `Bearer ${apiKey}`;
     const res = await withTimeout((signal) =>
-      fetch(joinUrl(baseUrl, '/v1/chat/completions'), {
+      fetch(openaiUrl(baseUrl, '/v1/chat/completions'), {
         method: 'POST',
         headers,
         body: JSON.stringify({ model, messages, stream: true, temperature, max_tokens: numPredict }),
@@ -144,8 +156,41 @@ export function createLLM(cfg, log) {
     async health() {
       try {
         if (provider === 'openai') {
-          const res = await fetch(joinUrl(baseUrl, '/v1/models'));
-          return { ok: res.ok, detail: `HTTP ${res.status}` };
+          const headers = { 'content-type': 'application/json' };
+          if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+
+          // 名单里有就算过；没有的话（很多兼容服务用别名，如 deepseek-chat）
+          // 就发一个极小的请求实测一下。不能只发请求：有些服务不实现 /models。
+          let listed = null;
+          try {
+            const r = await fetch(openaiUrl(baseUrl, '/v1/models'), { headers });
+            if (r.ok) {
+              const j = await r.json();
+              listed = (j.data || []).map((m) => m.id);
+            }
+          } catch {
+            /* 忽略，下面用实测兜底 */
+          }
+
+          if (listed && listed.includes(model)) {
+            return { ok: true, detail: `模型就绪: ${model}` };
+          }
+
+          // 实测：max_tokens=1 探活
+          try {
+            const r = await fetch(openaiUrl(baseUrl, '/v1/chat/completions'), {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hi' }], max_tokens: 1, stream: false }),
+            });
+            if (r.ok) {
+              return { ok: true, detail: `模型可用: ${model}${listed && listed.length ? `（官方名单里没有它，但实测能调通；名单: ${listed.join(', ')}）` : ''}` };
+            }
+            const txt = await r.text().catch(() => '');
+            return { ok: false, detail: `HTTP ${r.status}: ${txt.slice(0, 160)}` };
+          } catch (e) {
+            return { ok: false, detail: `连接失败: ${e.message}` };
+          }
         }
         const res = await fetch(joinUrl(baseUrl, '/api/tags'));
         if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
