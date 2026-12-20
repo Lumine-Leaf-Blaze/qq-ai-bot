@@ -1,5 +1,6 @@
 import { decide } from './trigger.js';
 import { loadPersona } from './persona.js';
+import { loadIdioms, findIdiomsIn, candidatesFor, pinyinOfChar } from './idiom.js';
 
 /** 极简信号量：限制同时进行的 LLM 请求数（本地模型并发能力有限） */
 function createLimiter(max) {
@@ -56,6 +57,9 @@ export function createCore(cfg, { llm, memory, log, send }) {
   // 人设：优先读 persona/*.md 人设卡（支持热加载），回退 config.persona.systemPrompt
   const persona = loadPersona(cfg, log);
 
+  // 成语词库（玩接龙时才用得上，加载不了也不影响别的）
+  const idiomReady = loadIdioms(log);
+
   /**
    * 长度硬约束：放在系统提示词最前面模型才最听话。
    * 人设卡里写「尽量短」往往不管用（实测 40~60 字），
@@ -70,8 +74,29 @@ export function createCore(cfg, { llm, memory, log, send }) {
     );
   }
 
-  function buildMessages(key, userText, msg) {
-    const sys = lengthDirective() + persona.current().prompt;
+  /**
+   * 行为硬约束（可被 config.persona.hardRules 覆盖）。
+   * 这些都是实测踩过的坑：
+   *   · 不会真 @ 人（官方群消息没有 @ 能力），模型却学着写「@某人」→ 变成普通文字
+   *   · 7B 模型遇到成语/古诗/数字容易编造
+   *   · 颜文字反复用同一个
+   */
+  const DEFAULT_HARD_RULES = [
+    '不要输出 @ 符号或「@某人」—— QQ 群里的机器人无法真的 @ 到人，直接叫名字就行。',
+    '成语、古诗、名言、数字这类要精确的东西必须是真实存在的；不确定就直说「这个我不太记得」，绝不编造。',
+    '颜文字别每次都一样，换着用或者不用。',
+  ];
+
+  function hardRulesDirective() {
+    const rules = Array.isArray(cfg.persona?.hardRules) && cfg.persona.hardRules.length
+      ? cfg.persona.hardRules
+      : DEFAULT_HARD_RULES;
+    if (!rules.length) return '';
+    return `【行为红线·必须遵守】\n${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}\n\n`;
+  }
+
+  function buildMessages(key, userText, msg, extraSystem = '') {
+    const sys = lengthDirective() + hardRulesDirective() + extraSystem + persona.current().prompt;
     const history = memory.get(key);
     const who = msg.senderName
       ? `[${msg.scene === 'group' ? `群聊 ${msg.groupName || msg.groupId}` : '私聊'}] ${msg.senderName} 说：`
@@ -81,6 +106,81 @@ export function createCore(cfg, { llm, memory, log, send }) {
       ...history.map((h) => ({ role: h.role, content: h.content })),
       { role: 'user', content: who + userText },
     ];
+  }
+
+  /**
+   * 成语接龙辅助：从最近对话里找出最后一个真成语，
+   * 推出「下一个成语必须以哪个字开头」，把候选喂进提示词。
+   * 没在玩接龙就返回 null，不影响正常聊天。
+   */
+  function idiomHint(key, userText) {
+    if (!idiomReady) return null;
+
+    const recent = [...memory.get(key).slice(-6).map((m) => m.content), userText].join('\n');
+    if (!/接龙/.test(recent)) return null;
+
+    // 「你先出 / 你来 / 开始吧」= 新开一轮，不用接谁的字
+    const starting = /你先|你出|你来|我开始|开始吧|重新/.test(userText);
+    const found = findIdiomsIn(recent);
+    const lastIdiom = starting ? null : found.length ? found[found.length - 1] : null;
+    const needChar = lastIdiom ? lastIdiom[lastIdiom.length - 1] : null;
+
+    let cands = [];
+    let allowHomophone = false;
+    let pinyin = null;
+
+    if (needChar) {
+      const r = candidatesFor(needChar, 12);
+      pinyin = r.pinyin;
+      if (r.exact.length) {
+        cands = r.exact;
+      } else if (r.homophone.length) {
+        // 以这个字开头的成语一条都没有 → 允许同音字（成语接龙本来就允许）
+        cands = r.homophone;
+        allowHomophone = true;
+      }
+    }
+
+    const lines = [
+      '【成语接龙·硬性规则】必须是**真实存在的四字成语**，绝不许自造。',
+    ];
+    if (lastIdiom && needChar) {
+      lines.push(
+        allowHomophone
+          ? `上一句是「${lastIdiom}」。以「${needChar}」开头的成语不存在，所以接**同音字**（${pinyin}）。`
+          : `上一句是「${lastIdiom}」，你接的成语必须**以「${needChar}」开头**。`,
+      );
+    } else {
+      lines.push('你来出一个四字成语。');
+    }
+    if (cands.length) lines.push(`只能从这些候选里挑（或其它同样合格的真正成语）：${cands.join('、')}`);
+    lines.push('接不上就老实说「我想不起来了」，绝对不许编成语。');
+
+    return {
+      needChar,
+      allowHomophone,
+      pinyin,
+      cands,
+      system: lines.join('\n') + '\n\n',
+      retry:
+        '【再提醒】你上一句没说对：必须给出一个真实存在的四字成语' +
+        (needChar ? `，首字要接得上「${needChar}」${allowHomophone ? '或其同音字' : ''}` : '') +
+        (cands.length ? `。候选：${cands.join('、')}` : '') +
+        '。\n\n',
+      fallback: '（挠头）呜……小钠想不起来了，你先出一句吧 (´･ω･`)',
+    };
+  }
+
+  /** 回复里必须出现一个真成语，且首字接得上（同音也算） */
+  function idiomOk(reply, hint) {
+    const found = findIdiomsIn(reply);
+    if (!found.length) return false;
+    if (!hint.needChar) return true;
+    return found.some((w) => {
+      if (w[0] === hint.needChar) return true;
+      if (hint.allowHomophone && hint.pinyin) return pinyinOfChar(w[0]) === hint.pinyin;
+      return false;
+    });
   }
 
   return {
@@ -124,9 +224,22 @@ export function createCore(cfg, { llm, memory, log, send }) {
         const t0 = Date.now();
         log.info(`回应(${d.reason}) ${key} <- ${userText.slice(0, 60)}`);
         try {
-          const messages = buildMessages(key, userText, msg);
-          const raw = await llm.chat(messages);
-          const reply = tidyReply(raw, cfg);
+          const hint = idiomHint(key, userText);
+          const messages = buildMessages(key, userText, msg, hint?.system || '');
+          let raw = await llm.chat(messages);
+          let reply = tidyReply(raw, cfg);
+
+          // 成语接龙：出言后再对词表校验一遍，不对就重试，再不行走兜底
+          if (hint && !idiomOk(reply, hint)) {
+            log.info(`成语校验没过（需以「${hint.need || '任意'}」开头），重试一次`);
+            raw = await llm.chat(buildMessages(key, userText, msg, (hint.system || '') + hint.retry));
+            reply = tidyReply(raw, cfg);
+            if (!idiomOk(reply, hint)) {
+              log.info('重试仍不合格，用兜底回复');
+              reply = hint.fallback;
+            }
+          }
+
           if (!reply) {
             log.warn('模型返回空内容');
             return { replied: false, reason: 'empty-reply' };
