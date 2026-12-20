@@ -40,7 +40,9 @@
     "requireKeywordPrefix": false,
     "groupRandomReplyRate": 0,
     "maxConcurrent": 1,
-    "cooldownMs": 1200
+    "cooldownMs": 1200,
+    "replyToBots": false,
+    "botChainMax": 4
   },
   "filter": {
     "ignoreSelf": true,

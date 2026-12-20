@@ -51,6 +51,7 @@ export function createCore(cfg, { llm, memory, log, send }) {
   const run = createLimiter(Math.max(1, cfg.trigger.maxConcurrent || 1));
   const sessionKeyOf = (m) => (m.scene === 'group' ? `group:${m.groupId}` : `private:${m.userId}`);
   const lastReplyAt = new Map();
+  const botChain = new Map(); // 会话 -> 连续接机器人话的轮数
 
   // 人设：优先读 persona/*.md 人设卡（支持热加载），回退 config.persona.systemPrompt
   const persona = loadPersona(cfg, log);
@@ -93,6 +94,22 @@ export function createCore(cfg, { llm, memory, log, send }) {
       }
 
       const key = sessionKeyOf(msg);
+
+      // 机器人对聊的轮次保护：同一会话里连着接机器人的话最多 botChainMax 轮，
+      // 人类一说话就归零。防止两个机器人无限套娃刷屏。
+      if (msg.fromBot) {
+        const n = botChain.get(key) || 0;
+        const max = Number(cfg.trigger.botChainMax);
+        const limit = Number.isFinite(max) && max >= 0 ? max : 4;
+        if (n >= limit) {
+          log.info(`机器人对聊已达上限 ${limit} 轮，停止接话（${key}）`);
+          return { replied: false, reason: 'bot-chain-limit' };
+        }
+        botChain.set(key, n + 1);
+      } else {
+        botChain.set(key, 0);
+      }
+
       const text = d.text || msg.text;
       if (text.length > cfg.filter.maxInputChars) {
         log.info(`输入过长，截断到 ${cfg.filter.maxInputChars} 字`);

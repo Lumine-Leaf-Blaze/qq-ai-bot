@@ -15,6 +15,8 @@ export function decide(msg, cfg) {
   const text = clean(msg.text);
 
   if (f.ignoreSelf && msg.fromSelf) return { reply: false, reason: 'self' };
+  // 来自别的机器人的消息：默认不接话（避免两个机器人无限对聊）
+  if (msg.fromBot && !t.replyToBots) return { reply: false, reason: 'bot-to-bot-off' };
   if (f.userBlacklist?.includes(String(msg.userId))) return { reply: false, reason: 'blacklist-user' };
   if (text.length < (f.minLength ?? 1)) return { reply: false, reason: 'too-short' };
 
@@ -26,6 +28,12 @@ export function decide(msg, cfg) {
   // group
   if (f.groupWhitelist?.length && !f.groupWhitelist.includes(String(msg.groupId))) {
     return { reply: false, reason: 'group-not-whitelisted' };
+  }
+
+  // 机器人和机器人对聊：开了 replyToBots 就直接接话，不看 @ / 关键词
+  // （轮次上限在 core.js 里按 botChainMax 控制，防止无限套娃）
+  if (msg.fromBot && t.replyToBots) {
+    return { reply: true, reason: 'bot-to-bot', text };
   }
 
   if (t.groupReplyOnAt && msg.atMe) {

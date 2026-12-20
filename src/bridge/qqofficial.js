@@ -99,6 +99,7 @@ export function createQQOfficialBridge(cfg, log, { onMessage, onCommand }) {
         text: String(d.content ?? '').trim(),
         atMe: true, // 私聊天然是找机器人
         fromSelf: false,
+        fromBot: Boolean(d.author?.bot),
         messageId: d.id,
         raw: d,
       };
@@ -113,6 +114,7 @@ export function createQQOfficialBridge(cfg, log, { onMessage, onCommand }) {
         text: String(d.content ?? '').trim(), // GROUP_AT 已自动去掉 @机器人 前缀
         atMe: eventType === 'GROUP_AT_MESSAGE_CREATE',
         fromSelf: false,
+        fromBot: Boolean(d.author?.bot),
         messageId: d.id,
         raw: d,
       };

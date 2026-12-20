@@ -56,6 +56,7 @@ export function normalizeOneBot(event, selfId) {
     text,
     atMe,
     fromSelf: false,
+    fromBot: false, // OneBot 协议没有「是否机器人」标记
     messageId: event.message_id,
     raw: event,
   };
