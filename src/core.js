@@ -73,10 +73,9 @@ export function createCore(cfg, { llm, memory, log, send }) {
   function buildMessages(key, userText, msg) {
     const sys = lengthDirective() + persona.current().prompt;
     const history = memory.get(key);
-    const who =
-      msg.scene === 'group'
-        ? `[群聊 ${msg.groupName || msg.groupId}] ${msg.senderName || msg.userId} 说：`
-        : '';
+    const who = msg.senderName
+      ? `[${msg.scene === 'group' ? `群聊 ${msg.groupName || msg.groupId}` : '私聊'}] ${msg.senderName} 说：`
+      : '';
     return [
       { role: 'system', content: sys },
       ...history.map((h) => ({ role: h.role, content: h.content })),
