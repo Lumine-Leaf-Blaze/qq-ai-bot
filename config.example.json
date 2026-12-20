@@ -1,4 +1,14 @@
 {
+  "transport": "qq-official",
+
+  "qqOfficial": {
+    "appId": "到 q.qq.com 机器人管理端复制 AppID",
+    "appSecret": "到 q.qq.com 机器人管理端复制 AppSecret",
+    "intents": 33554432,
+    "apiBase": "https://api.bot.qq.com",
+    "reconnectDelayMs": 3000
+  },
+
   "onebot": {
     "wsUrl": "ws://127.0.0.1:3001",
     "accessToken": "",
