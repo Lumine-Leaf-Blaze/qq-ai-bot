@@ -21,5 +21,5 @@ if not exist "config.json" (
 if not exist "logs" mkdir "logs"
 
 echo 正在启动 QQ AI Bot ...
-node src\index.js 2>&1 | tee logs\bot-session.log
+node src\index.js
 pause

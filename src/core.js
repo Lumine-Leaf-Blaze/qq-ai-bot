@@ -39,12 +39,11 @@ export function createCore(cfg, { llm, memory, log, send }) {
   const sessionKeyOf = (m) => (m.scene === 'group' ? `group:${m.groupId}` : `private:${m.userId}`);
   const lastReplyAt = new Map();
 
-  // 人设：优先读 persona/*.md 人设卡，回退 config.persona.systemPrompt
+  // 人设：优先读 persona/*.md 人设卡（支持热加载），回退 config.persona.systemPrompt
   const persona = loadPersona(cfg, log);
-  log.info(`人设来源: ${persona.source} (${persona.prompt.length} 字)`);
 
   function buildMessages(key, userText, msg) {
-    const sys = persona.prompt;
+    const sys = persona.current().prompt;
     const history = memory.get(key);
     const who =
       msg.scene === 'group'
