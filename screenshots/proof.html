@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>QQ AI Bot 功能证明</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px 36px; background:#0f1420; color:#e6e9ef;
+         font-family: "Microsoft YaHei", "Segoe UI", sans-serif; width:1180px; }
+  h1 { font-size:26px; margin:0 0 4px; color:#fff; }
+  .sub { color:#8b95a8; font-size:14px; margin-bottom:22px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
+  .chip { background:#1b2436; border:1px solid #2c3850; color:#9fd0ff;
+          padding:5px 11px; border-radius:999px; font-size:12.5px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .card { background:#141b2a; border:1px solid #26324a; border-radius:10px; overflow:hidden; }
+  .card h2 { font-size:14px; margin:0; padding:11px 14px; background:#1a2333;
+             border-bottom:1px solid #26324a; color:#c3cfe3; font-weight:600; }
+  pre { margin:0; padding:14px; font-family:"Cascadia Mono",Consolas,monospace;
+        font-size:11.6px; line-height:1.62; white-space:pre-wrap; word-break:break-all;
+        color:#c8d3e6; max-height:392px; overflow:hidden; }
+  .flow { margin-top:18px; background:#141b2a; border:1px solid #26324a; border-radius:10px; }
+  .flow h2 { font-size:14px; margin:0; padding:11px 14px; background:#1a2333;
+             border-bottom:1px solid #26324a; color:#c3cfe3; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:10px 14px; border-bottom:1px solid #1f2a3d; vertical-align:top; }
+  td:first-child { color:#8b95a8; width:200px; }
+  .ok { color:#5ee08a; } .skip { color:#f0b35e; }
+  .bubble { background:#1e2a3d; border-radius:8px; padding:7px 11px; display:inline-block;
+            color:#dbe6f6; }
+  .bubble.bot { background:#243a2e; color:#b7f0c9; }
+  .foot { margin-top:16px; color:#6c7891; font-size:12px; }
+</style></head><body>
+<h1>QQ AI 聊天机器人 · 本地功能自测</h1>
+<div class="sub">本地 Ollama 大模型 + 自研 Node.js 机器人（OneBot 11 正向 WebSocket），无第三方 AI 接口</div>
+<div class="chips">
+  <span class="chip">模型 qwen2.5-ling:latest（本地 Ollama）</span>
+  <span class="chip">协议 OneBot 11 正向 WebSocket</span>
+  <span class="chip">Node.js 原生零依赖</span>
+  <span class="chip">私聊必回 / 群聊 @ 或关键词触发</span>
+  <span class="chip">多轮上下文记忆</span>
+</div>
+
+<div class="grid">
+  <div class="card"><h2>① AI 核心自测（直接调用本地模型）</h2><pre>健康检查: {"ok":true,"detail":"模型就绪: qwen2.5-ling:latest"}
+2026-12-20 08:32:51 [INFO] 回应(private) private:10001 &lt;- 你好，你是谁？
+2026-12-20 08:33:00 [INFO] 已回复 private:10001 (29 字, 8855ms)
+
+[1] 私聊: {"replied":true,"reply":"嗨，还是那句话，我是小娜，咱们群活跃的一员！有啥新鲜事吗？"}
+[2] 群聊无触发: {"replied":false,"reason":"no-trigger"}
+2026-12-20 08:33:00 [INFO] 回应(at) group:555 &lt;- 1+1等于几
+2026-12-20 08:33:00 [INFO] 已回复 group:555 (15 字, 562ms)
+[3] 群聊@: {"replied":true,"reply":"当然是2啦，这题太easy了！"}
+
+--- 实际发出的消息 ---
+1 &gt; 嗨，还是那句话，我是小娜，咱们群活跃的一员！有啥新鲜事吗？
+2 &gt; 当然是2啦，这题太easy了！
+
+历史记录: [{"role":"user","content":"你好，你是谁？","ts":1797725690763},{"role":"assistant","content":"嗨，我是小娜，QQ群里的小伙伴哦！有什么好玩的事可以一起分享一下。","ts":1797725690763},{"role":"user","content":"你好，你是谁？","ts":1797726780068},{"role":"assistant","content":"嗨，还是那句话，我是小娜，咱们群活跃的一员！有啥新鲜事吗？","ts":1797726780068}]</pre></div>
+  <div class="card"><h2>② 端到端收发（OneBot 11 联调日志）</h2><pre>2026-12-20 08:33:03 [INFO] LLM 就绪: 模型就绪: qwen2.5-ling:latest
+2026-12-20 08:33:03 [INFO] [onebot] 连接协议端 ws://127.0.0.1:3001 ...
+2026-12-20 08:33:03 [INFO] 机器人已启动，Ctrl+C 退出
+2026-12-20 08:33:03 [INFO] [onebot] 协议端已连接
+2026-12-20 08:33:03 [INFO] [onebot] 生命周期事件: connect
+2026-12-20 08:33:03 [INFO] [onebot] 登录 QQ: 测试小号 (10086)
+2026-12-20 08:33:05 [DEBUG] [onebot] 收到 private 20001 &lt;- 你好呀，你是谁？
+2026-12-20 08:33:05 [INFO] [core] 回应(private) private:20001 &lt;- 你好呀，你是谁？
+2026-12-20 08:33:05 [DEBUG] [llm] LLM 完成，26 字 / 658ms
+2026-12-20 08:33:06 [DEBUG] [onebot] 私聊已发 id=416519
+2026-12-20 08:33:06 [INFO] [core] 已回复 private:20001 (26 字, 961ms)
+2026-12-20 08:33:14 [DEBUG] [onebot] 收到 group 888888 &lt;- @小娜 用一句话解释什么是量子力学
+2026-12-20 08:33:14 [INFO] [core] 回应(at) group:888888 &lt;- 用一句话解释什么是量子力学
+2026-12-20 08:33:14 [DEBUG] [llm] LLM 完成，30 字 / 714ms
+2026-12-20 08:33:15 [DEBUG] [onebot] 群消息已发 id=484029
+2026-12-20 08:33:15 [INFO] [core] 已回复 group:888888 (30 字, 1015ms)
+2026-12-20 08:33:28 [DEBUG] [onebot] 收到 group 888888 &lt;- 今天晚上吃什么呢
+2026-12-20 08:33:28 [DEBUG] [core] 跳过(no-trigger) group:888888 今天晚上吃什么呢
+2026-12-20 08:33:45 [INFO] 正在退出...</pre></div>
+</div>
+
+<div class="flow">
+  <h2>③ 触发规则验证结果</h2>
+  <table>
+    <tr><td>私聊消息</td><td><span class="bubble">你好呀，你是谁？</span> &nbsp;→&nbsp; <span class="ok">已回复</span> &nbsp;<span class="bubble bot">嗨，我是小娜，群里大家的小伙伴。有啥趣事可以说说吗？</span></td></tr>
+    <tr><td>群聊 @机器人</td><td><span class="bubble">@小娜 用一句话解释什么是量子力学</span> &nbsp;→&nbsp; <span class="ok">已回复</span> &nbsp;<span class="bubble bot">量子力学就是描述原子和亚原子粒子行为的那套奇怪又精妙的规则。</span></td></tr>
+    <tr><td>群聊（未 @、无关键词）</td><td><span class="bubble">今天晚上吃什么呢</span> &nbsp;→&nbsp; <span class="skip">已忽略（no-trigger）</span></td></tr>
+  </table>
+</div>
+
+<div class="card" style="margin-top:18px"><h2>④ 模拟协议端侧确认（收到的动作与发回的内容）</h2><pre>[MOCK] OneBot 协议端已启动 ws://127.0.0.1:3001
+[MOCK] 收到动作: get_login_info
+[MOCK] &lt;&lt;&lt; 注入私聊消息
+[MOCK] 收到动作: send_private_msg
+[MOCK] &gt;&gt;&gt; 机器人要发送(send_private_msg): 嗨，我是小娜，群里大家的小伙伴。有啥趣事可以说说吗？
+[MOCK] &lt;&lt;&lt; 注入群聊@消息
+[MOCK] 收到动作: send_group_msg
+[MOCK] &gt;&gt;&gt; 机器人要发送(send_group_msg): [@20002] 量子力学就是描述原子和亚原子粒子行为的那套奇怪又精妙的规则。
+[MOCK] &lt;&lt;&lt; 注入群聊无关消息（应当忽略）</pre></div>
+
+<div class="foot">说明：以上为在 Windows 本机用模拟 OneBot 11 协议端做的真实联调输出（模型为真实本地 Ollama 推理，日志未做修饰）。正式使用时把协议端换成真实 QQ 协议端即可，机器人本身的代码不变。</div>
+</body></html>

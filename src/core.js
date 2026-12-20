@@ -1,0 +1,111 @@
+import { decide } from './trigger.js';
+
+/** 极简信号量：限制同时进行的 LLM 请求数（本地模型并发能力有限） */
+function createLimiter(max) {
+  let active = 0;
+  const waiting = [];
+  return async function run(task) {
+    if (active >= max) {
+      await new Promise((resolve) => waiting.push(resolve));
+    }
+    active++;
+    try {
+      return await task();
+    } finally {
+      active--;
+      const next = waiting.shift();
+      if (next) next();
+    }
+  };
+}
+
+/** 清理模型输出的 markdown / 噪声，适配 QQ 纯文本 */
+export function tidyReply(text, cfg) {
+  let out = (text || '').trim();
+  // 去掉整体包裹的代码块围栏
+  out = out.replace(/^```[a-zA-Z]*\s*\n?([\s\S]*?)\n?```$/m, '$1').trim();
+  // 去掉 markdown 加粗/标题符号
+  out = out.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '');
+  // 压缩过多空行
+  out = out.replace(/\n{3,}/g, '\n\n');
+  const max = cfg.output.maxReplyChars;
+  if (max > 0 && out.length > max) out = out.slice(0, max).trimEnd() + '…';
+  return out;
+}
+
+export function createCore(cfg, { llm, memory, log, send }) {
+  const run = createLimiter(Math.max(1, cfg.trigger.maxConcurrent || 1));
+  const sessionKeyOf = (m) => (m.scene === 'group' ? `group:${m.groupId}` : `private:${m.userId}`);
+  const lastReplyAt = new Map();
+
+  function buildMessages(key, userText, msg) {
+    const sys = cfg.persona.systemPrompt;
+    const history = memory.get(key);
+    const who =
+      msg.scene === 'group'
+        ? `[群聊 ${msg.groupName || msg.groupId}] ${msg.senderName || msg.userId} 说：`
+        : '';
+    return [
+      { role: 'system', content: sys },
+      ...history.map((h) => ({ role: h.role, content: h.content })),
+      { role: 'user', content: who + userText },
+    ];
+  }
+
+  return {
+    /** 处理一条归一化消息；返回是否有回复 */
+    async handle(msg) {
+      const d = decide(msg, cfg);
+      if (!d.reply) {
+        log.debug(`跳过(${d.reason}) ${msg.scene}:${msg.groupId ?? msg.userId} ${String(msg.text).slice(0, 30)}`);
+        return { replied: false, reason: d.reason };
+      }
+
+      const key = sessionKeyOf(msg);
+      const text = d.text || msg.text;
+      if (text.length > cfg.filter.maxInputChars) {
+        log.info(`输入过长，截断到 ${cfg.filter.maxInputChars} 字`);
+      }
+      const userText = text.slice(0, cfg.filter.maxInputChars);
+
+      const cool = cfg.trigger.cooldownMs || 0;
+      const last = lastReplyAt.get(key) || 0;
+      const wait = Math.max(0, cool - (Date.now() - last));
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+
+      return run(async () => {
+        const t0 = Date.now();
+        log.info(`回应(${d.reason}) ${key} <- ${userText.slice(0, 60)}`);
+        try {
+          const messages = buildMessages(key, userText, msg);
+          const raw = await llm.chat(messages);
+          const reply = tidyReply(raw, cfg);
+          if (!reply) {
+            log.warn('模型返回空内容');
+            return { replied: false, reason: 'empty-reply' };
+          }
+
+          memory.append(key, 'user', userText);
+          memory.append(key, 'assistant', reply);
+
+          if (cfg.output.typingDelayMs > 0) {
+            await new Promise((r) => setTimeout(r, cfg.output.typingDelayMs));
+          }
+          await send(reply, msg);
+          lastReplyAt.set(key, Date.now());
+          log.info(`已回复 ${key} (${reply.length} 字, ${Date.now() - t0}ms)`);
+          return { replied: true, reply };
+        } catch (e) {
+          log.error(`回复失败: ${e.message}`);
+          await send(`[出错了] ${e.message}`, msg).catch(() => {});
+          return { replied: false, reason: 'error', error: e.message };
+        }
+      });
+    },
+
+    /** 简单指令：/reset 清空当前会话上下文 */
+    resetSession(msg) {
+      memory.reset(sessionKeyOf(msg));
+    },
+  };
+}
