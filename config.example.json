@@ -62,5 +62,8 @@
   "logging": {
     "level": "info",
     "logMessages": true
+  },
+  "guard": {
+    "mode": "block"
   }
 }
