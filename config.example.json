@@ -1,6 +1,5 @@
 {
   "transport": "qq-official",
-
   "qqOfficial": {
     "appId": "到 q.qq.com 机器人管理端复制 AppID",
     "appSecret": "到 q.qq.com 机器人管理端复制 AppSecret",
@@ -8,13 +7,11 @@
     "apiBase": "https://api.bot.qq.com",
     "reconnectDelayMs": 3000
   },
-
   "onebot": {
     "wsUrl": "ws://127.0.0.1:3001",
     "accessToken": "",
     "reconnectDelayMs": 3000
   },
-
   "llm": {
     "provider": "ollama",
     "baseUrl": "http://127.0.0.1:11434",
@@ -25,7 +22,6 @@
     "numCtx": 8192,
     "timeoutMs": 180000
   },
-
   "persona": {
     "name": "小娜",
     "cardFile": "persona/default.md",
@@ -33,17 +29,19 @@
     "maxHistoryTurns": 12,
     "maxHistoryChars": 4000
   },
-
   "trigger": {
     "privateAlwaysReply": true,
     "groupReplyOnAt": true,
-    "groupKeywords": ["小娜", "ai", "机器人"],
+    "groupKeywords": [
+      "小娜",
+      "ai",
+      "机器人"
+    ],
     "requireKeywordPrefix": false,
     "groupRandomReplyRate": 0,
     "maxConcurrent": 1,
     "cooldownMs": 1200
   },
-
   "filter": {
     "ignoreSelf": true,
     "minLength": 1,
@@ -51,15 +49,14 @@
     "groupWhitelist": [],
     "userBlacklist": []
   },
-
   "output": {
     "maxReplyChars": 800,
     "splitOnNewline": true,
     "atSender": true,
     "replyAsQuote": false,
-    "typingDelayMs": 300
+    "typingDelayMs": 300,
+    "targetReplyChars": 20
   },
-
   "logging": {
     "level": "info",
     "logMessages": true

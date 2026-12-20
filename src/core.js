@@ -30,7 +30,20 @@ export function tidyReply(text, cfg) {
   // 压缩过多空行
   out = out.replace(/\n{3,}/g, '\n\n');
   const max = cfg.output.maxReplyChars;
-  if (max > 0 && out.length > max) out = out.slice(0, max).trimEnd() + '…';
+  if (max > 0 && out.length > max) {
+    // 优先在句子边界截断，别把一句话/括号劈开
+    const head = out.slice(0, max);
+    const cut = Math.max(
+      head.lastIndexOf('。'),
+      head.lastIndexOf('！'),
+      head.lastIndexOf('？'),
+      head.lastIndexOf('~'),
+      head.lastIndexOf('～'),
+      head.lastIndexOf(')'),
+      head.lastIndexOf('）'),
+    );
+    out = cut >= Math.floor(max * 0.5) ? head.slice(0, cut + 1).trimEnd() : head.trimEnd() + '…';
+  }
   return out;
 }
 
@@ -42,8 +55,22 @@ export function createCore(cfg, { llm, memory, log, send }) {
   // 人设：优先读 persona/*.md 人设卡（支持热加载），回退 config.persona.systemPrompt
   const persona = loadPersona(cfg, log);
 
+  /**
+   * 长度硬约束：放在系统提示词最前面模型才最听话。
+   * 人设卡里写「尽量短」往往不管用（实测 40~60 字），
+   * 加这段之后稳定压到 12~20 字，所以做进代码里、由 config 控制。
+   */
+  function lengthDirective() {
+    const n = Number(cfg.output.targetReplyChars) || 0;
+    if (n <= 0) return '';
+    return (
+      `【最高优先级·输出长度】每次回复只准一句话，**硬性不超过 ${n} 个汉字**（括号动作和颜文字也算在内）。` +
+      '禁止解释、禁止举例、禁止反问、禁止补充说明。写多了就是错。\n\n'
+    );
+  }
+
   function buildMessages(key, userText, msg) {
-    const sys = persona.current().prompt;
+    const sys = lengthDirective() + persona.current().prompt;
     const history = memory.get(key);
     const who =
       msg.scene === 'group'
